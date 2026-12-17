@@ -6,7 +6,7 @@ Independent fixed-income analysis of German and French sovereign yield shocks an
 
 ## Project files
 
-- [Full financial research report (PDF)](When_France_and_Germany_Reprice.pdf) — economic context, scenario design, valuation results and portfolio implications.
+- [Full financial research report (PDF)](When%20France%20and%20Germany%20Reprice.pdf) — economic context, scenario design, valuation results and portfolio implications.
 - [Executive summary (PDF)](Executive_Summary.pdf) — automated executive summary and supplementary numerical results, including extended NAV comparisons and historical stress screening.
 - [Main analysis (R)](Sovereign_Bond_Analysis.R) — data import, validation, portfolio exposures, scenario calculations and visualization.
 - [Historical stress screening (R)](Historical_Stress_Screening.R) — extreme yield movements across maturities and horizons, and estimated portfolio losses across selected historical windows.
