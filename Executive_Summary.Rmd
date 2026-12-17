@@ -1,0 +1,149 @@
+---
+title: "When France and Germany Reprice"
+subtitle: "Executive summary and supplementary results"
+output:
+  pdf_document:
+    latex_engine: xelatex
+geometry: margin=0.8in
+fontsize: 10pt
+header-includes:
+  - \usepackage{booktabs}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+
+# Run both analytical scripts in this directory before rendering.
+required_files <- c("report_results.rds", "stress_screening_results.rds")
+missing_files <- required_files[!file.exists(required_files)]
+if (length(missing_files)) {
+  stop("Missing report inputs: ", paste(missing_files, collapse = ", "),
+       ". Run Sovereign_Bond_Analysis.R and Historical_Stress_Screening.R first.")
+}
+results <- readRDS("report_results.rds")
+screening <- readRDS("stress_screening_results.rds")
+
+# Short display labels for the tables; analytical scenario IDs are unchanged.
+scenario_labels <- c(
+  "French snap election - Jun 2024" = "French snap election (Jun 2024)",
+  "German fiscal shift - Mar 2025" = "German fiscal shift (Mar 2025)",
+  "French sovereign stress - Sep-Oct 2026" = "French stress (Sep-Oct 2026)",
+  "French sovereign stress - Oct 2026" = "French stress (Oct peak)",
+  "Joint stress - broad" = "Joint stress (broad)",
+  "Joint stress - short" = "Joint stress (peak)"
+)
+concentration <- results$concentration
+joint_share <- results$joint_german_loss_share_pct
+scenarios <- results$final_scenarios
+march_impact <- scenarios$total_pct[scenarios$scenario == "German fiscal shift - Mar 2025"]
+broad_impact <- scenarios$total_pct[scenarios$scenario == "Joint stress - broad"]
+peak_impact <- scenarios$total_pct[scenarios$scenario == "Joint stress - short"]
+```
+
+## Reference portfolio
+
+**iShares Core € Govt Bond UCITS ETF | 27 November 2026.** Historical and hypothetical valuation effects are estimated by applying maturity-specific yield shocks to the DV01 of German and French holdings across five maturity buckets. All other exposures are held unchanged.
+
+```{r exposures}
+exposure <- subset(results$country_summary, country %in% c("Germany", "France"))
+knitr::kable(exposure[, c("country", "bonds", "fund_weight_pct", "weighted_duration")],
+             col.names = c("Country", "Holdings", "Fund weight (%)", "Weighted duration (yrs)"),
+             digits = 2, booktabs = TRUE, row.names = FALSE)
+```
+
+## Key findings
+
+- **Loss concentration:** French bonds account for `r sprintf("%.0f", concentration["french_exposure_share_pct"])`% of the combined German-French exposure and `r sprintf("%.0f", concentration["french_loss_share_pct"])`% of their estimated losses during the September-October 2026 episode.
+- **Loss-intensive peak:** The 16-22 October window captures `r sprintf("%.0f", concentration["peak_share_of_french_losses_pct"])`% of French losses across the broader episode.
+- **Joint stress:** Estimated impacts of `r sprintf("%+.2f", broad_impact)`% (broad) and `r sprintf("%+.2f", peak_impact)`% (peak), deepening losses relative to March 2025 by `r sprintf("%.2f", march_impact - broad_impact)` and `r sprintf("%.2f", march_impact - peak_impact)` percentage points. German holdings account for `r sprintf("%.0f", joint_share["Joint stress - broad"])`% and `r sprintf("%.0f", joint_share["Joint stress - short"])`% of combined losses, respectively.
+
+## Estimated portfolio valuation impact
+
+All contributions below are expressed as percentages of total fund value.
+
+```{r scenarios}
+scenario_table <- data.frame(
+  Scenario = unname(scenario_labels[scenarios$scenario]),
+  Germany = sprintf("%+.3f", scenarios$germany_pct),
+  France = sprintf("%+.3f", scenarios$france_pct),
+  Net = sprintf("%+.3f", scenarios$total_pct)
+)
+knitr::kable(scenario_table, col.names = c("Scenario", "Germany (%)", "France (%)", "Net (%)"),
+             align = c("l", "r", "r", "r"), booktabs = TRUE, row.names = FALSE)
+```
+
+\newpage
+
+## Supplementary results
+
+### Historical screening: largest 10-year yield increases
+
+Maximum yield increases over rolling horizons of 1, 5, 20 and 40 trading days, measured using aligned German and French daily yield observations; `r format(screening$screening_dates[1], "%d %b %Y")` to `r format(screening$screening_dates[2], "%d %b %Y")`.
+
+```{r yield-screening}
+benchmark <- subset(screening$worst_moves, tenor == 10)
+horizons <- sort(unique(benchmark$days))
+benchmark_de <- subset(benchmark, country == "germany")
+benchmark_fr <- subset(benchmark, country == "france")
+benchmark_de <- benchmark_de[match(horizons, benchmark_de$days), ]
+benchmark_fr <- benchmark_fr[match(horizons, benchmark_fr$days), ]
+window_label <- function(x) paste(format(x$start, "%d.%m.%y"),
+                                  format(x$end, "%d.%m.%y"), sep = "–")
+knitr::kable(data.frame(
+  Horizon = horizons,
+  Germany = sprintf("%+.1f", benchmark_de$increase_bp),
+  DE_window = window_label(benchmark_de),
+  France = sprintf("%+.1f", benchmark_fr$increase_bp),
+  FR_window = window_label(benchmark_fr)
+), col.names = c("Horizon (trading days)", "DE (bp)", "DE window", "FR (bp)", "FR window"),
+   align = c("r", "r", "l", "r", "l"), booktabs = TRUE, row.names = FALSE)
+```
+
+### Historical screening: largest estimated valuation losses
+
+Top three among selected historical windows; losses as percentages of total fund value (positive = loss).
+
+```{r stress-rankings}
+rank_labels <- c(
+  "French snap election - Jun 2024" = "FR election, Jun 24",
+  "German fiscal shift - Mar 2025" = "DE fiscal, Mar 25",
+  "French sovereign stress - Sep-Oct 2026" = "FR stress, Sep-Oct 26",
+  "French sovereign stress - Oct 2026" = "FR stress, Oct peak 26",
+  "Tariff shock - Apr 2025" = "Tariff shock, Apr 25",
+  "Rate shock - Mar 2026" = "Rate shock, Mar 26",
+  "German repricing - Aug 2026" = "DE repricing, Aug 26",
+  "French repricing - Sep 2026" = "FR repricing, Sep 26",
+  "French repricing - Oct 2026" = "FR repricing, Oct 26"
+)
+ranked <- screening$ranked
+stopifnot(all(ranked$scenario %in% names(rank_labels)))
+top_three <- function(metric) {
+  x <- head(ranked[order(ranked[[metric]], decreasing = TRUE), ], 3)
+  sprintf("%s: %+.3f", rank_labels[x$scenario], x[[metric]])
+}
+knitr::kable(data.frame(
+  Rank = 1:3,
+  Germany = top_three("german_loss_pct"),
+  France = top_three("french_loss_pct"),
+  Spread = top_three("french_spread_loss_pct")
+), col.names = c("Rank", "Germany (%)", "France (%)", "FR spread (%)"),
+   align = c("r", "l", "l", "l"), booktabs = TRUE, row.names = FALSE)
+```
+
+*Windows may overlap and differ in length. The French spread component is part of the French valuation loss, not an additional loss.*
+
+### Extended historical NAV comparison
+
+```{r nav-comparison}
+nav_table <- results$nav_comparison_data
+historical_ids <- scenarios$scenario[!startsWith(scenarios$scenario, "Joint stress")]
+nav_table[[1]] <- unname(scenario_labels[historical_ids])
+nav_table[[4]] <- sprintf("%.1f", results$nav_move_share_pct[historical_ids])
+knitr::kable(nav_table,
+             col.names = c("Historical episode", "Actual NAV (%)", "Est. DE + FR (%)", "Share (%)"),
+             align = c("l", "r", "r", "r"), booktabs = TRUE, row.names = FALSE)
+```
+
+*Share = estimated impact / observed NAV change. This fixed-reference-portfolio comparison is not historical return attribution; the ratio can exceed 100%.*
+
+**Sources:** BlackRock/iShares, Deutsche Bundesbank (ZAR), Banque de France (TEC). See *When France and Germany Reprice* for the full analysis and methodology.
